@@ -43,6 +43,8 @@ Local D1 data is separate from browser IndexedDB. The migration reads a backup f
 
 The existing `record-library` database is configured in `worker/wrangler.jsonc`; do not create a duplicate. The schema is applied with `npm run d1:migrate:remote`. The deployed Worker URL is `https://record-library-api.tomasio0.workers.dev`.
 
+When connected to remote mode, MusicBrainz reads go through the authenticated Worker proxy. The Worker sets an identifying User-Agent and uses D1 to enforce at least one second between upstream requests. Seed-generation scripts continue to send their own identifying User-Agent.
+
 The allowed origins currently include local development and `https://tomasio0.github.io`. GitHub Pages was not returning a published site during setup, so update this value if the Pages site uses a different origin or a custom domain. Origins contain no repository path.
 
 The production `LIBRARY_AUTH_SECRET` is stored as a Cloudflare Worker secret. Its local development copy is in ignored `worker/.dev.vars`; do not commit that file. In the app, enter the Worker URL and secret in the storage dialog when you are ready to migrate the browser backup. The migration copies local data and leaves the IndexedDB records intact.
