@@ -41,12 +41,8 @@ Local D1 data is separate from browser IndexedDB. The migration reads a backup f
 
 ### Cloudflare setup
 
-1. Create a D1 database: `npx wrangler d1 create record-library`.
-2. Copy the returned database ID into `worker/wrangler.jsonc` in `d1_databases[0].database_id`.
-3. Set `ALLOWED_ORIGINS` to the exact deployed Pages origin, for example `https://OWNER.github.io` (origins contain no repository path). For local development, add `http://localhost:5173`, comma separated.
-4. Apply the schema with `npm run d1:migrate:remote`.
-5. Set the Worker secret with `npx wrangler secret put LIBRARY_AUTH_SECRET --config worker/wrangler.jsonc`.
-6. Deploy with `npm run worker:deploy`.
-7. In the app, enter the deployed Worker URL and secret in the storage dialog, then migrate the browser backup. Confirm the diary, statuses, and lists before switching the same browser back to local mode or clearing browser data.
+The existing `record-library` database is configured in `worker/wrangler.jsonc`; do not create a duplicate. The schema is applied with `npm run d1:migrate:remote`. The deployed Worker URL is `https://record-library-api.tomasio0.workers.dev`.
 
-The `database_id` stays as a placeholder until a database is created in the target Cloudflare account. Do not commit the Worker secret or `worker/.dev.vars`.
+The allowed origins currently include local development and `https://tomasio0.github.io`. GitHub Pages was not returning a published site during setup, so update this value if the Pages site uses a different origin or a custom domain. Origins contain no repository path.
+
+The production `LIBRARY_AUTH_SECRET` is stored as a Cloudflare Worker secret. Its local development copy is in ignored `worker/.dev.vars`; do not commit that file. In the app, enter the Worker URL and secret in the storage dialog when you are ready to migrate the browser backup. The migration copies local data and leaves the IndexedDB records intact.

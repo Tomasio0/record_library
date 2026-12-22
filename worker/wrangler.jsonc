@@ -7,11 +7,11 @@
     {
       "binding": "DB",
       "database_name": "record-library",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "502a73d5-6a61-4d2a-a73d-6192dca1a87d",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:5173"
+    "ALLOWED_ORIGINS": "http://localhost:5173,https://tomasio0.github.io"
   }
 }
