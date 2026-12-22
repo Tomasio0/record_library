@@ -141,7 +141,8 @@ Browser (GitHub Pages)                 Cloudflare Worker                 Sources
 ```
 
 - **Data layer adapter:** the UI talks to one interface (`getAlbum`, `search`, `log`, `lists`…). Implementations: `LocalStore` (IndexedDB) for stages 1–3, `RemoteStore` (Worker + D1) from stage 4. Swapping must not touch UI code.
-- **Seed file:** `data/seed/slayer.json`, the pre-resolved, merged Slayer dataset committed to the repo, so the site loads instantly and works even when MusicBrainz is slow.
+- **Seed files:** `data/seed/slayer.json` remains the detailed Slayer pilot source. `data/seed/library.json` is the browser catalog used by the app and contains Slayer plus the added Metallica, Megadeth, Iron Maiden, Black Sabbath, Judas Priest, Pantera, Nirvana, AC/DC, Led Zeppelin, and Motörhead studio catalogs. Every album record is a MusicBrainz release group. Exclude release groups marked compilation, live, soundtrack, demo, interview, or bootleg, plus known MusicBrainz misclassified session, interview, and bootleg records. Each enriched record carries its release editions, canonical release, tracklist, Cover Art Archive images when available, source links, and Wikipedia article when a reliable match exists.
+- **Seed enrichment:** `npm run seed:artists` resumes missing artist and album metadata from MusicBrainz, Wikidata, Wikipedia, and Cover Art Archive. It caches source responses, paces MusicBrainz at one request per second, and saves each album after enrichment. `npm run seed:artists -- --refresh` rebuilds the added-artist metadata from live sources. Missing cover art or a reliable Wikipedia match is represented as unavailable data; Discogs remains deferred.
 - **Resilience:** request queue (1 req/s for MusicBrainz), timeouts (~5s), retries with backoff, progressive rendering (cover and title first, then credits, then description).
 
 ### Suggested stack
@@ -181,7 +182,7 @@ record-library/
 - Different original labels across the catalog (e.g. Metal Blade, Def Jam, American, Nuclear Blast).
 
 ### Scope of the pilot
-- **Albums (release groups):** all studio albums first; then EPs, live albums and compilations, shown in separate sections on the artist page.
+- **Albums (release groups):** studio albums from the pilot and added artists are browsable as one article per MusicBrainz release group. Reissues and pressings are editions inside that article. EPs, live albums, compilations, and soundtrack albums are outside this catalog pass.
 - Studio albums to verify manually as the acceptance set:
   - Show No Mercy (1983)
   - Hell Awaits (1985)
@@ -223,13 +224,15 @@ record-library/
 - [ ] Pages: Slayer artist page, album article (cover, info box, tracklist, Editions section)
 - [ ] Search over release groups only
 
-**Done when:** all 12 studio albums render with correct original cover and tracklist, and no reissue appears in search.
+**Done when:** every seeded studio album resolves to its MusicBrainz release group and artist; release editions and canonical tracklists are available where MusicBrainz has them; Cover Art Archive art is shown where a matching release has images; no reissue appears as a separate album; and searches return only catalog albums.
 
 ### Stage 2: Wikipedia + Wikidata
 - [ ] Resolve Wikidata → Wikipedia article (English default, fallback chain)
 - [ ] Summary in header, full article sections below (cleaned HTML)
 - [ ] Link reuse layer (Wikipedia link → Wikidata → MBID → internal link)
 - [ ] Attribution footer (CC BY-SA) on articles using Wikipedia text
+
+**Current expanded-catalog behavior:** resolve an album's English Wikipedia page from its MusicBrainz Wikidata or Wikipedia relationship first. If neither relationship resolves, use an exact album-title Wikipedia search result only when it is the album title or the title with `(album)`; do not attach a looser title match. Store the article URL, summary, cleaned sections, Wikidata ID, and attribution. Artist pages use their MusicBrainz relationships first. An absent or failed article remains explicitly empty and does not block MusicBrainz album data.
 
 ### Stage 3: Personal layer (local)
 - [ ] `LocalStore` (IndexedDB) behind the adapter
@@ -255,7 +258,7 @@ record-library/
 ### Later
 - Song articles (MusicBrainz works vs recordings; versions inside main song article)
 - Person and label articles
-- More artists via the seed script or on-demand lookup
+- More artists via a parameterized seed builder or on-demand lookup
 - Native wrapper (Capacitor) only if a phone-only feature requires it
 
 ---

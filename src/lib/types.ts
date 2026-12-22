@@ -53,7 +53,7 @@ export interface Album {
   wikipedia: WikiArticle | null;
   sources: { musicBrainz: string | null; wikipedia: string | null };
   fetchedAt: string;
-  metadataStatus?: 'partial-wikidata-wikipedia';
+  metadataStatus?: 'partial-wikidata-wikipedia' | 'complete';
 }
 
 export interface SeedData {
