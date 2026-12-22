@@ -41,6 +41,7 @@ function validateRating(value: number | null): void {
 }
 
 export const localStore: LibraryStore = {
+  getArtists: () => seedStore.getArtists(),
   getArtist: () => seedStore.getArtist(),
   getAlbums: () => seedStore.getAlbums(),
   getAlbum: (id) => seedStore.getAlbum(id),

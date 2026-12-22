@@ -1,6 +1,7 @@
 import type { Album, AlbumStatus, LibraryList, ListItem, ListeningLog, PersonalBackup, SeedData } from '../types';
 
 export interface LibraryCatalog {
+  getArtists(): SeedData['artist'][];
   getArtist(): SeedData['artist'];
   getAlbums(): Album[];
   getAlbum(id: string): Album | undefined;

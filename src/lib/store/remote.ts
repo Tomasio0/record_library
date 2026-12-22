@@ -24,7 +24,7 @@ export function createRemoteStore(apiUrl: string, getToken: () => string | null)
   const now = () => new Date().toISOString();
   const id = () => crypto.randomUUID();
   return {
-    getArtist: () => seedStore.getArtist(), getAlbums: () => seedStore.getAlbums(), getAlbum: (albumId) => seedStore.getAlbum(albumId),
+    getArtists: () => seedStore.getArtists(), getArtist: () => seedStore.getArtist(), getAlbums: () => seedStore.getAlbums(), getAlbum: (albumId) => seedStore.getAlbum(albumId),
     search: (query) => seedStore.search(query), getWikiLinks: () => seedStore.getWikiLinks(),
     getLogs: () => request<ListeningLog[]>('logs'),
     saveLog: async (input) => request<ListeningLog>('logs', { method: 'POST', body: JSON.stringify({ ...input, id: input.id ?? id(), createdAt: input.createdAt ?? now() }) }),
@@ -50,7 +50,7 @@ export async function setupRemoteCatalog(apiUrl: string, token: string): Promise
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({ entities: [
-      { id: seedStore.getArtist().id, type: 'artist', name: seedStore.getArtist().name, data: seedStore.getArtist() },
+      ...seedStore.getArtists().map((artist) => ({ id: artist.id, type: 'artist', mbid: artist.id, name: artist.name, data: artist })),
       ...seedStore.getAlbums().map((album) => ({ id: album.id, type: 'album', mbid: album.id, name: album.title, data: album })),
     ] }),
   });

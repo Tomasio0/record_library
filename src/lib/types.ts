@@ -72,6 +72,7 @@ export interface SeedData {
     wikipedia: WikiArticle | null;
     source: string;
   };
+  artists?: SeedData['artist'][];
   albums: Album[];
   wikiLinks: Array<{ title: string; albumId: string; source: string }>;
   generatedAt: string;
