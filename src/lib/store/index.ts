@@ -5,7 +5,7 @@ import { createRemoteStore, setupRemoteCatalog } from './remote';
 const API_URL_KEY = 'record-library-api-url';
 const TOKEN_KEY = 'record-library-api-token';
 const MODE_KEY = 'record-library-store-mode';
-const defaultApiUrl = import.meta.env.VITE_LIBRARY_API_URL ?? '';
+const defaultApiUrl = import.meta.env.VITE_LIBRARY_API_URL ?? 'https://record-library-api.tomasio0.workers.dev';
 
 export function connectionSettings() {
   return {
