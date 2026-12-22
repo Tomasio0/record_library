@@ -1,0 +1,31 @@
+{
+  "name": "record-library",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview",
+    "worker:dev": "wrangler dev --config worker/wrangler.jsonc",
+    "worker:deploy": "wrangler deploy --config worker/wrangler.jsonc",
+    "d1:migrate:local": "wrangler d1 migrations apply record-library --local --config worker/wrangler.jsonc",
+    "d1:migrate:remote": "wrangler d1 migrations apply record-library --remote --config worker/wrangler.jsonc",
+    "seed:slayer": "node scripts/build-seed.mjs",
+    "seed:rescore": "node scripts/rescore-seed.mjs",
+    "seed:refresh-pins": "node scripts/refresh-pinned-releases.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "svelte": "^5.0.0",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.0",
+    "wrangler": "^4.176.2"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.2",
+    "fuse.js": "^7.5.0",
+    "idb": "^8.0.4",
+    "marked": "^18.4.2"
+  }
+}
