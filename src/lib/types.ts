@@ -17,7 +17,7 @@ export interface Edition {
   status: string | null;
   format: string | null;
   labels: Array<{ label: string | null; catalogNumber: string | null }>;
-  images: Array<{ front: boolean; back: boolean; original: string; thumbnails: Record<string, string> }>;
+  images: ArtworkImage[];
   score: { total: number; parts: number[]; official: boolean; countryMatch: boolean; hasFront: boolean; completeness: number; format: string };
   source: string;
   isCanonical: boolean;
@@ -30,6 +30,19 @@ export interface WikiArticle {
   url: string;
   sections: WikiSection[];
   attribution: string;
+}
+
+export interface ArtworkImage {
+  id?: number | string;
+  types?: string[];
+  front?: boolean;
+  back?: boolean;
+  comment?: string;
+  approved?: boolean | null;
+  original: string;
+  thumbnails: Record<string, string>;
+  source?: string;
+  releaseId?: string;
 }
 
 export interface Album {
@@ -46,7 +59,7 @@ export interface Album {
   canonicalScore: Edition['score'];
   pinnedReleaseId?: string | null;
   canonicalPinReason?: string | null;
-  cover: { original: string; thumbnails: Record<string, string>; source: string } | null;
+  cover: (ArtworkImage & { source: string }) | null;
   tracks: Track[];
   editions: Edition[];
   relations: Array<{ type: string; direction: string; begin: string | null; end: string | null; target: string | null; mbid: string | null; url: string | null }>;

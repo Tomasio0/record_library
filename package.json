@@ -13,6 +13,7 @@
     "d1:migrate:remote": "wrangler d1 migrations apply record-library --remote --config worker/wrangler.jsonc",
     "seed:slayer": "node scripts/build-seed.mjs",
     "seed:artists": "node scripts/add-artists.mjs",
+    "seed:artwork": "node scripts/add-artists.mjs --refresh-artwork",
     "seed:rescore": "node scripts/rescore-seed.mjs",
     "seed:refresh-pins": "node scripts/refresh-pinned-releases.mjs"
   },

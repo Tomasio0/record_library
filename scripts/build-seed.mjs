@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { canonicalPins } from './canonical-pins.mjs';
+import { chooseRepresentativeArtwork } from './artwork-selection.mjs';
 
 const USER_AGENT = 'RecordLibrary/0.1 (personal static library; local seed builder)';
 const MB = 'https://musicbrainz.org/ws/2';
@@ -294,7 +295,7 @@ async function main() {
     await Promise.all(artCandidates.map(async (release) => {
       try {
         const art = await getJson(`https://coverartarchive.org/release/${release.id}`, { headers: { Accept: 'application/json' } });
-        release.images = (art.images ?? []).map((image) => ({ types: image.types ?? [], front: Boolean(image.front), back: Boolean(image.back), original: image.image, thumbnails: image.thumbnails ?? {} }));
+        release.images = (art.images ?? []).map((image) => ({ id: image.id, types: image.types ?? [], front: Boolean(image.front), back: Boolean(image.back), comment: image.comment ?? '', approved: image.approved ?? null, original: image.image, thumbnails: image.thumbnails ?? {} }));
         release.score = scoreRelease(release, release.images.some((image) => image.front), artist.country ?? 'US');
       } catch { release.images = []; }
     }));
@@ -318,14 +319,23 @@ async function main() {
     chosen.relations = relationshipsOf(full);
     chosen.source = `https://musicbrainz.org/release/${full.id}`;
     chosen.score = scoreRelease({ ...chosen, media: full.media, format: chosen.formats.join(', ') }, chosen.images?.some((image) => image.front) ?? false, artist.country ?? 'US');
+    // Fetch candidate formats only after canonical selection so this separate artwork preference cannot affect it.
+    for (const release of artCandidates) {
+      if (release.id === chosen.id) release.formats = chosen.formats;
+      else {
+        const mediaDetail = await mb(`release/${release.id}?inc=media`);
+        release.formats = (mediaDetail.media ?? []).map((medium) => medium.format).filter(Boolean);
+      }
+    }
     const canonical = chosen;
     if (!canonical) throw new Error(`No editions returned for ${group.title}`);
-    const front = canonical.images?.find((image) => image.front);
     const wdRel = (detail.relations ?? []).find((relation) => relation.type === 'wikidata');
     const wikiRel = (detail.relations ?? []).find((relation) => relation.type === 'wikipedia' && relation.url?.resource?.includes('en.wikipedia.org'));
     const wikiTitle = await wikipediaTitleFromWikidata(wdRel?.url?.resource) ?? wikiRel?.url.resource.split('/').pop()?.replaceAll('_', ' ') ?? null;
     let wiki = null;
     if (wikiTitle) { try { wiki = await wikipediaArticle(decodeURIComponent(wikiTitle)); } catch (error) { console.warn(`Wikipedia unavailable for ${group.title}: ${error.message}`); } }
+    const editions = scored.map((release) => ({ id: release.id, title: release.title, date: release.date, country: release.country, status: release.status, format: release.formats?.join(', ') ?? null, labels: release.labels ?? [], images: release.images ?? [], score: release.score, source: `https://musicbrainz.org/release/${release.id}`, isCanonical: release.id === canonical.id }));
+    const representativeCover = chooseRepresentativeArtwork(editions, group['first-release-date'] ?? null, canonical.id);
     albums.push({
       id: group.id,
       type: 'album',
@@ -340,9 +350,9 @@ async function main() {
       canonicalScore: canonical.score,
       pinnedReleaseId: pin?.releaseId ?? null,
       canonicalPinReason: pin?.reason ?? null,
-      cover: front ? { original: front.original, thumbnails: front.thumbnails, source: `https://coverartarchive.org/release/${canonical.id}` } : null,
+      cover: representativeCover,
       tracks: canonical.tracks,
-      editions: scored.map((release) => ({ id: release.id, title: release.title, date: release.date, country: release.country, status: release.status, format: release.formats?.join(', ') ?? null, labels: release.labels ?? [], images: release.images ?? [], score: release.score, source: `https://musicbrainz.org/release/${release.id}`, isCanonical: release.id === canonical.id })),
+      editions,
       relations: relationshipsOf(detail),
       wikipedia: wiki,
       sources: { musicBrainz: `https://musicbrainz.org/release-group/${group.id}`, wikipedia: wiki?.url ?? null },

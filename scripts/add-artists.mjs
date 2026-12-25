@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { chooseRepresentativeArtwork } from './artwork-selection.mjs';
 
 const artistIds = [
   ['Metallica', '65f4f0c5-ef9e-490c-aee3-909e7ae6b2ab'], ['Megadeth', 'a9044915-8be3-4c7e-b11f-9e2d2ea0a91e'],
@@ -12,6 +13,7 @@ const artistIds = [
 const cacheDir = resolve('data/.cache');
 const target = resolve('data/seed/library.json');
 const force = process.argv.includes('--refresh');
+const refreshArtworkOnly = process.argv.includes('--refresh-artwork');
 const artistFilter = process.argv.find(arg => arg.startsWith('--artist='))?.slice('--artist='.length);
 const albumLimit = Number(process.argv.find(arg => arg.startsWith('--limit='))?.slice('--limit='.length)) || Infinity;
 const excludedTitles = new Set([
@@ -177,11 +179,31 @@ function tracksFromRelease(full) {
 async function artworkFor(releaseId) {
   try {
     const art = await requestJson(`https://coverartarchive.org/release/${releaseId}`, 'other');
-    return (art.images ?? []).map(image => ({ types: image.types ?? [], front: Boolean(image.front), back: Boolean(image.back), original: image.image, thumbnails: image.thumbnails ?? {} }));
+    return (art.images ?? []).map(image => ({ id: image.id, types: image.types ?? [], front: Boolean(image.front), back: Boolean(image.back), comment: image.comment ?? '', approved: image.approved ?? null, original: image.image, thumbnails: image.thumbnails ?? {} }));
   } catch { return []; }
 }
 
 function persist(data) { return writeFile(target, `${JSON.stringify(data, null, 2)}\n`, 'utf8'); }
+
+async function updateRepresentativeArtwork(album) {
+  const editions = album.editions.map(edition => ({ ...edition, images: [...(edition.images ?? [])] }));
+  for (const edition of editions) {
+    if (edition.images.some(image => image.front)) {
+      const currentCaa = await artworkFor(edition.id);
+      if (currentCaa.length) {
+        const preserved = new Map(edition.images.map(image => [image.original, image]));
+        for (const image of currentCaa) preserved.set(image.original, { ...preserved.get(image.original), ...image });
+        edition.images = [...preserved.values()];
+      }
+    }
+    if (edition.images.some(image => image.front) && !edition.format) {
+      const media = await mb(`release/${edition.id}?inc=media`);
+      edition.format = (media.media ?? []).map(item => item.format).filter(Boolean).join(', ') || null;
+    }
+  }
+  const cover = chooseRepresentativeArtwork(editions, album.firstReleaseDate, album.canonicalReleaseId);
+  return { ...album, editions, cover: cover ?? album.cover };
+}
 
 const data = JSON.parse(await readFile(target, 'utf8'));
 data.artists ??= [data.artist];
@@ -194,6 +216,18 @@ data.albums = data.albums.filter(album =>
 if (data.albums.length !== originalCount) {
   console.log(`Removed ${originalCount - data.albums.length} non-studio, demo, interview, or bootleg entries from the browser catalog.`);
   await persist(data);
+}
+if (refreshArtworkOnly) {
+  const matches = data.albums.filter(album => (!artistFilter || norm(album.artist) === norm(artistFilter)) && album.editions?.some(edition => edition.images?.some(image => image.front)));
+  for (const [index, album] of matches.entries()) {
+    console.log(`Representative artwork ${index + 1}/${matches.length}: ${album.artist} — ${album.title}`);
+    const updated = await updateRepresentativeArtwork(album);
+    data.albums = data.albums.map(item => item.id === album.id ? updated : item);
+    await persist(data);
+    console.log(`  cover source: ${updated.cover?.releaseId ?? 'none'}; ${updated.cover ? 'selected' : 'unchanged fallback'}`);
+  }
+  console.log('Representative artwork refresh complete; canonical release IDs were not changed.');
+  process.exit(0);
 }
 for (const [name, artistId] of artistIds) {
   if (artistFilter && norm(name) !== norm(artistFilter)) continue;
@@ -243,7 +277,13 @@ for (const [name, artistId] of artistIds) {
     if (!chosen) throw new Error(`MusicBrainz returned no releases for ${album.title} (${album.id}).`);
     const full = await mb(`release/${chosen.id}?inc=recordings+artist-credits+labels+artist-rels+url-rels`);
     const finalScore = scoreRelease({ ...chosen, media: full.media, 'label-info': full['label-info'] }, chosen.images.some(image => image.front), artist.country);
-    const front = chosen.images.find(image => image.front);
+    // Candidate media formats are fetched after the canonical release is fixed.
+    for (const candidate of scored) {
+      const release = candidate.release;
+      if (!release.images.some(image => image.front)) continue;
+      const media = release.id === chosen.id ? full : await mb(`release/${release.id}?inc=media`);
+      release.formats = (media.media ?? []).map(item => item.format).filter(Boolean);
+    }
     const albumRelations = detail.relations ?? [];
     const wikiInfo = await resolveWikipediaTitle(albumRelations, album.title, artist.name);
     let wiki = null;
@@ -251,6 +291,12 @@ for (const [name, artistId] of artistIds) {
       try { wiki = (await wikipediaArticle(wikiInfo.title)).article; }
       catch (error) { console.warn(`    Wikipedia unavailable for ${album.title}: ${error.message}`); }
     }
+    const editionData = scored.map(({ release, score }) => ({
+      id: release.id, title: release.title, date: release.date, country: release.country, status: release.status,
+      format: release.formats.join(', ') || null, labels: release.labels, images: release.images, score,
+      source: `https://musicbrainz.org/release/${release.id}`, isCanonical: release.id === chosen.id,
+    }));
+    const representativeCover = chooseRepresentativeArtwork(editionData, album.firstReleaseDate ?? detail['first-release-date'], chosen.id);
     const updated = {
       ...album,
       wikidataId: wikiInfo.wikidataId,
@@ -258,13 +304,9 @@ for (const [name, artistId] of artistIds) {
       primaryType: detail['primary-type'] ?? album.primaryType,
       secondaryTypes: detail['secondary-types'] ?? album.secondaryTypes,
       canonicalReleaseId: chosen.id, canonicalScore: finalScore, pinnedReleaseId: null, canonicalPinReason: null,
-      cover: front ? { original: front.original, thumbnails: front.thumbnails, source: `https://coverartarchive.org/release/${chosen.id}` } : null,
+      cover: representativeCover,
       tracks: tracksFromRelease(full),
-      editions: scored.map(({ release, score }) => ({
-        id: release.id, title: release.title, date: release.date, country: release.country, status: release.status,
-        format: release.formats.join(', ') || null, labels: release.labels, images: release.images, score,
-        source: `https://musicbrainz.org/release/${release.id}`, isCanonical: release.id === chosen.id,
-      })),
+      editions: editionData,
       relations: relationsOf(detail), wikipedia: wiki,
       sources: { musicBrainz: `https://musicbrainz.org/release-group/${album.id}`, wikipedia: wiki?.url ?? null },
       fetchedAt: new Date().toISOString(), metadataStatus: 'complete',
@@ -288,18 +330,21 @@ if (!process.argv.includes('--skip-artwork-fallback')) {
   for (const [index, album] of noCover.entries()) {
     console.log(`\nAlternate cover search ${index + 1}/${noCover.length}: ${album.artist} — ${album.title}`);
     const editions = [...album.editions].sort((a, b) => Number(b.status === 'Official') - Number(a.status === 'Official') || (a.date ?? '9999').localeCompare(b.date ?? '9999'));
-    let replacement = null;
     const refreshedEditions = [...album.editions];
     for (const edition of editions.slice(0, 30)) {
       let images = edition.images ?? [];
       if (!images.some(image => image.front)) images = await artworkFor(edition.id);
       if (images.length) {
         const at = refreshedEditions.findIndex(item => item.id === edition.id);
-        if (at >= 0) refreshedEditions[at] = { ...refreshedEditions[at], images };
+        const updatedEdition = at >= 0 ? { ...refreshedEditions[at], images } : { ...edition, images };
+        if (images.some(image => image.front) && !updatedEdition.format) {
+          const media = await mb(`release/${edition.id}?inc=media`);
+          updatedEdition.format = (media.media ?? []).map(item => item.format).filter(Boolean).join(', ') || null;
+        }
+        if (at >= 0) refreshedEditions[at] = updatedEdition;
       }
-      const front = images.find(image => image.front);
-      if (front) { replacement = { original: front.original, thumbnails: front.thumbnails, source: `https://coverartarchive.org/release/${edition.id}` }; break; }
     }
+    const replacement = chooseRepresentativeArtwork(refreshedEditions, album.firstReleaseDate, album.canonicalReleaseId);
     if (replacement) {
       const updated = { ...album, cover: replacement, editions: refreshedEditions };
       data.albums = data.albums.map(item => item.id === album.id ? updated : item);
